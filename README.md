@@ -14,10 +14,10 @@ publishes what can be assigned, runs commands, and reports state live.
 - Local network only (or over a VPN to it). Each Mac pairs once with a
   6-digit code; five wrong codes lock pairing for a minute.
 
-> **Status: 0.0.7 developer build (alpha).** On a Control4 X4: pairing, lights, fans,
+> **Status: 0.0.8 developer build (alpha).** On a Control4 X4: pairing, lights, fans,
 > rooms, macros (listed and run), Advanced Lighting scenes and each room's Watch / Listen
-> sources are found. New in 0.0.7: the legacy package for OS 3.3.x, not yet run on a
-> 3.3 controller — see [TESTING.md](TESTING.md).
+> sources are found. On OS 3.3.1 (legacy package): pairing, rooms and sources. New in
+> 0.0.8: playback and volume in a room, not yet run on X4 — see [TESTING.md](TESTING.md).
 
 ## Install
 
@@ -41,11 +41,11 @@ publishes what can be assigned, runs commands, and reports state live.
 - It keeps working if the controller is later upgraded to 3.4 or X4. Moving to the
   standard package means removing the legacy agent, adding **HSL Keypad**, and
   pairing the Macs again.
-- **Not yet run on a 3.3 controller.** Every documented call the agent uses exists
-  in 3.3.0, but scenes, macros, Watch / Listen sources and fan speed names rely on
-  requests confirmed on X4 only. If any are missing, **Log Project Info** shows why.
+- **Confirmed on OS 3.3.1:** pairing, rooms, Watch / Listen sources and their names.
+  Scenes, macros and fan speed names rely on requests confirmed on X4 only. If any are
+  missing, **Log Project Info** shows why.
 
-## What 0.0.7 does
+## What 0.0.8 does
 
 | | |
 |---|---|
@@ -54,6 +54,7 @@ publishes what can be assigned, runs commands, and reports state live.
 | Advanced Lighting scenes | toggle or activate, live active state |
 | Macros | run |
 | Watch / Listen | select a room's source, toggle (selected → room off), room off, live state |
+| Rooms | play, pause, play/pause, stop, skip, volume, mute, off; live volume, mute and (where the source says) play state. Used by the Mac app's room controls and media keys. Volume steps, mute, play and pause confirmed on OS 3.3.1 |
 | Project changes | devices added, removed, renamed or moved are republished automatically; scene and macro edits within about a minute |
 | Updates | checks GitHub daily (and on demand) for a newer release; shown in Composer and in the Mac app with a download link |
 | Composer | properties: Agent Version, Update Status, Automatic Update Check, Site Name, Port, Pairing Code, Paired Macs, Status, Debug Mode · actions: New Pairing Code, Unpair All Macs, Refresh Devices, Check for Updates, Log Project Info |
@@ -73,7 +74,7 @@ updates from GitHub are installed by hand.
 
 | Path | What |
 |---|---|
-| `HSLKeypad/` | The agent: `driver.xml`, `driver.lua` (Control4 layer), `project.lua` (discovery), `updates.lua` (GitHub release check), `flavor.lua` (standard or legacy package), `core.lua` (protocol), `json.lua`, `www/` (icons, documentation with the logo) |
+| `HSLKeypad/` | The agent: `driver.xml`, `driver.lua` (Control4 layer), `project.lua` (discovery), `rooms.lua` (room transport and volume), `updates.lua` (GitHub release check), `flavor.lua` (standard or legacy package), `core.lua` (protocol), `json.lua`, `www/` (icons, documentation with the logo) |
 | `tests/` | Lua tests — `luajit tests/run.lua` |
 | `emulator/` | Runs the real agent on a Mac behind a TCP port (`bridge.swift` + a fake Control4 API in `emulator.lua`) |
 | `legacy/` | What differs in the OS 3.3.x package: its `flavor.lua` and documentation note |
