@@ -18,7 +18,7 @@ Building, testing, debugging on a real controller, and releasing. Design is in
 
 | Layer | Command | What it covers |
 |---|---|---|
-| Unit | `luajit tests/run.lua` | `json`, `core` (pairing, lockout, catalog, watch, commands), `project` (X4 reply/project-XML shapes), `updates`, and `driver` (the real `driver.lua` against a small fake `C4`: late fans, scene/macro edits, releasing a held light) |
+| Unit | `luajit tests/run.lua` | `json`, `core` (pairing, lockout, catalog, watch, commands), `project` (X4 reply/project-XML shapes), `rooms` (transport, volume, play state), `updates`, and `driver` (the real `driver.lua` against a small fake `C4`: late fans, scene/macro edits, releasing a held light) |
 | Emulator | `scripts/run-emulator.sh [port]` | The **real** `driver.lua` + `core.lua` against a fake Control4 API, on a TCP port the Mac app can pair with |
 | End-to-end | `Scripts/c4-e2e.sh` in the Mac app repo (`Tools/c4-e2e`) | Pairing, catalog, live state, every command kind, project changes, update notice |
 | Controller | developer build + `scripts/c4dev` | What Control4 really does (see below) |
@@ -48,6 +48,7 @@ Then type into the emulator to simulate the project:
 | `scene <id> on\|off` | fire the AL scene event |
 | `watch\|listen <room> <device>` / `roomoff <room>` | change a room's source |
 | `rename <id> <name>` / `add light\|fan <room> <name>` / `remove <id>` | project changes |
+| `volume <room> <0-100>` / `mute <room> on\|off` / `playing <device> on\|off` | change a room's volume or mute, or play/pause a source, as if from a remote |
 | `addscene <name>` / `addmacro <name>` | scene and macro edits (no event, as in Composer; found within a minute) |
 | `action <Command>` / `set <Property> <value>` | Composer actions and properties |
 | `eval <lua>` | run Lua inside the emulated agent (e.g. `eval print(Agent.roomMedia[12].video)`) |

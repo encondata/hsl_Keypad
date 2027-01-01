@@ -12,6 +12,7 @@
 -- Console commands (type into the bridge): help, props, level <id> <0-100>,
 -- fan <id> <speed>, scene <id> on|off, watch|listen <room> <device>,
 -- roomoff <room>, rename <id> <name>, add <light|fan> <roomId> <name>,
+-- volume <room> <0-100>, mute <room> on|off, playing <device> on|off,
 -- addscene <name>, addmacro <name>, remove <id>, action <ActionCommand>,
 -- set <Property> <value>
 
@@ -59,7 +60,21 @@ local scenes = { [3] = { name = "Movie Time", active = false }, [4] = { name = "
 local macros = { [7] = "Goodnight", [8] = "Leave & Lock" }
 local mediaNames = { [200] = "Apple TV", [201] = "Cable Box", [210] = "Spotify", [211] = "Sonos" }
 rooms[16] = "Office"
-local roomMedia = { [12] = { [1001] = "0", [1002] = "0" }, [14] = { [1001] = "0", [1002] = "0" }, [16] = { [1001] = "0", [1002] = "0" } }
+-- Room variables: 1000 selected, 1001 audio, 1002 video, 1010 power, 1011 volume,
+-- 1016 discrete volume, 1017 discrete mute, 1018 muted, 1036 playing audio device.
+-- The Living Room is like a TV on OS 3.3.1: it has no volume level (-1), only a mute
+-- toggle, and never says it's muted.
+local roomMedia = {}
+for _, room in ipairs({ 12, 14, 16 }) do
+  roomMedia[room] = { [1000] = "0", [1001] = "0", [1002] = "0", [1010] = "0", [1011] = room == 14 and "-1" or "30",
+                      [1016] = room == 14 and "0" or "1", [1017] = room == 14 and "0" or "1", [1018] = "0", [1036] = "0" }
+end
+-- Play state, three ways: the Apple TV's driver (1200) has PLAYING / PAUSED
+-- variables, Spotify plays through the Digital Media agent's queue, and the Cable
+-- Box and Sonos say nothing.
+local APPLE_TV, APPLE_TV_DRIVER, DIGITAL_MEDIA = 200, 1200, 100002
+local VIA_DIGITAL_MEDIA = { [210] = true }
+local playing = {}  -- source -> true / false
 local deviceEvents = {}
 
 -- Properties from driver.xml defaults ----------------------------------------------
@@ -234,6 +249,7 @@ function C4:GetDevices(filter)
       id = tonumber(id)
       local name = mediaNames[id] or (devicesById[id] and devicesById[id].name)
       if name then result[id] = { deviceName = name } end
+      if id == APPLE_TV then result[id].protocol = { [APPLE_TV_DRIVER] = { deviceName = name, driverFileName = "appletv.c4z" } } end
     end
     return result
   end
@@ -246,7 +262,27 @@ function C4:GetDevices(filter)
   return result
 end
 
+local function playVariable(id, varId)
+  if id == APPLE_TV_DRIVER then
+    if varId == 1000 then return playing[APPLE_TV] == true and "1" or "0" end
+    if varId == 1001 then return playing[APPLE_TV] == false and "1" or "0" end
+  elseif id == DIGITAL_MEDIA and varId == 1006 then
+    local queues = {}
+    for room, vars in pairs(roomMedia) do
+      local device = tonumber(vars[1036])
+      if vars[1000] == tostring(DIGITAL_MEDIA) then
+        queues[#queues + 1] = "<queue><id>" .. room .. "</id><state>" .. (playing[device] and "Play" or "Pause")
+          .. "</state><rooms><id>" .. room .. "</id></rooms></queue>"
+      end
+    end
+    return "<queues>" .. table.concat(queues) .. "</queues>"
+  end
+end
+
 function C4:GetDeviceVariables(id)
+  if id == APPLE_TV_DRIVER then
+    return { [1000] = { name = "PLAYING", value = playVariable(id, 1000) }, [1001] = { name = "PAUSED", value = playVariable(id, 1001) } }
+  end
   local d = devicesById[id]
   if not d then return nil end
   local out = {}
@@ -257,6 +293,7 @@ end
 function C4:GetDeviceVariable(id, varId)
   id, varId = tonumber(id), tonumber(varId)
   if roomMedia[id] then return roomMedia[id][varId] end
+  if playVariable(id, varId) then return playVariable(id, varId) end
   local d = devicesById[id]
   return d and d.vars[varId] and d.vars[varId].value or nil
 end
@@ -303,6 +340,31 @@ local function setRoom(room, varId, value)
   if listeners[room .. ":" .. varId] and OnWatchedVariableChanged then OnWatchedVariableChanged(room, varId, value) end
 end
 
+local function setPlaying(device, on)
+  playing[device] = on
+  local owner = VIA_DIGITAL_MEDIA[device] and DIGITAL_MEDIA or APPLE_TV_DRIVER
+  for _, varId in ipairs(owner == DIGITAL_MEDIA and { 1006 } or { 1000, 1001 }) do
+    if listeners[owner .. ":" .. varId] and OnWatchedVariableChanged then OnWatchedVariableChanged(owner, varId, playVariable(owner, varId)) end
+  end
+  print((mediaNames[device] or device) .. (on and " playing" or " paused"))
+end
+
+-- Turns a room on to a source (0 = off); what it selects starts playing.
+local function selectSource(room, device, video)
+  local viaQueue = VIA_DIGITAL_MEDIA[device]
+  setRoom(room, 1002, video and device or 0)
+  setRoom(room, 1001, device)
+  setRoom(room, 1036, viaQueue and device or 0)
+  setRoom(room, 1000, viaQueue and DIGITAL_MEDIA or device)
+  setRoom(room, 1010, device > 0 and 1 or 0)
+  if device > 0 then setPlaying(device, true) end
+end
+
+local function roomSource(room)
+  local selected = tonumber(roomMedia[room][1000])
+  return selected == DIGITAL_MEDIA and tonumber(roomMedia[room][1036]) or selected
+end
+
 local function setScene(sceneId, active)
   local scene = scenes[sceneId]
   if not scene then return end
@@ -331,10 +393,22 @@ function C4:SendToDevice(id, command, params)
   end
   if roomMedia[id] then
     local device = tonumber(params.deviceid or params.DEVICEID) or 0
-    if command == "SELECT_VIDEO_DEVICE" then setRoom(id, 1002, device); setRoom(id, 1001, device)
-    elseif command == "SELECT_AUDIO_DEVICE" then setRoom(id, 1002, 0); setRoom(id, 1001, device)
-    elseif command == "ROOM_OFF" then setRoom(id, 1002, 0); setRoom(id, 1001, 0)
+    local volume = tonumber(roomMedia[id][1011])
+    if volume and volume < 0 then volume = nil end
+    local function mute(v) if roomMedia[id][1017] == "1" then setRoom(id, 1018, v) end end
+    local function level(v) if volume then setRoom(id, 1011, math.max(0, math.min(100, v))) end end
+    if command == "SELECT_VIDEO_DEVICE" then selectSource(id, device, true)
+    elseif command == "SELECT_AUDIO_DEVICE" then selectSource(id, device, false)
+    elseif command == "ROOM_OFF" then selectSource(id, 0, false)
+    elseif command == "SET_VOLUME_LEVEL" then level(tonumber(params.LEVEL) or volume)
+    elseif command == "PULSE_VOL_UP" then level((volume or 0) + 2)
+    elseif command == "PULSE_VOL_DOWN" then level((volume or 0) - 2)
+    elseif command == "MUTE_ON" then mute(1)
+    elseif command == "MUTE_OFF" then mute(0)
+    elseif command == "MUTE_TOGGLE" then mute(roomMedia[id][1018] == "1" and 0 or 1)
+    elseif (command == "PLAY" or command == "PAUSE") and roomSource(id) > 0 then setPlaying(roomSource(id), command == "PLAY")
     end
+    print("room " .. id .. " <- " .. command)
     return
   end
   local d = devicesById[id]
@@ -399,7 +473,7 @@ end
 local function console(text)
   local cmd, rest = text:match("^(%S+)%s*(.*)$")
   if cmd == "help" then
-    print("commands: props | level <id> <0-100> | fan <id> <speed> | scene <id> on|off | watch <room> <device> | listen <room> <device> | roomoff <room> | rename <id> <name> | add <light|fan> <roomId> <name> | addscene <name> | addmacro <name> | remove <id> | action <Command> | set <Property> <value>")
+    print("commands: props | level <id> <0-100> | fan <id> <speed> | scene <id> on|off | watch <room> <device> | listen <room> <device> | roomoff <room> | rename <id> <name> | add <light|fan> <roomId> <name> | volume <room> <0-100> | mute <room> on|off | playing <device> on|off | addscene <name> | addmacro <name> | remove <id> | action <Command> | set <Property> <value>")
   elseif cmd == "props" then
     local names = {}
     for k in pairs(Properties) do names[#names + 1] = k end
@@ -446,6 +520,18 @@ local function console(text)
   elseif cmd == "roomoff" then
     local room = tonumber(rest)
     if roomMedia[room] then C4:SendToDevice(room, "ROOM_OFF") end
+  elseif cmd == "volume" then  -- as if from a remote in the room
+    local room, v = rest:match("^(%d+)%s+(%d+)$")
+    room = tonumber(room)
+    if roomMedia[room] then setRoom(room, 1011, math.min(100, tonumber(v))) end
+  elseif cmd == "mute" then
+    local room, state = rest:match("^(%d+)%s+(%a+)$")
+    room = tonumber(room)
+    if roomMedia[room] then setRoom(room, 1018, state == "on" and 1 or 0) end
+  elseif cmd == "playing" then
+    local device, state = rest:match("^(%d+)%s+(%a+)$")
+    device = tonumber(device)
+    if mediaNames[device] then setPlaying(device, state == "on") end
   elseif cmd == "eval" then  -- eval <lua>  (emulator only: inspect the agent, e.g. eval print(Agent.roomMedia[12].video))
     local fn, err = loadstring(rest)
     if not fn then print("eval: " .. tostring(err)) else local ok, e = pcall(fn); if not ok then print("eval: " .. tostring(e)) end end

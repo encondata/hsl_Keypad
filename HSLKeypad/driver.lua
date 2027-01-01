@@ -13,6 +13,7 @@
 local json = require("json")
 local Core = require("core")
 local Project = require("project")
+local Rooms = require("rooms")
 local Updates = require("updates")
 local Flavor = require("flavor")  -- standard or legacy package
 -- Developer builds only: devtools.lua isn't in production packages.
@@ -46,6 +47,8 @@ Agent = Agent or {
   sources = {},       -- "watch:<id>" / "listen:<id>" -> { kind, id, room, device, name }
                       -- (one device can be both a Watch and a Listen source in a room, same id)
   roomMedia = {},     -- roomId -> { audio = deviceId, video = deviceId }
+  roomNames = {},     -- roomId -> name, every room in the catalog
+  rooms = nil,        -- room transport, volume and their state (rooms.lua)
   sceneEvents = {},   -- registered scene event IDs
   probes = {},        -- what discovery tried, for Log Project Info
   update = nil,       -- { version, url } when GitHub has a newer release
@@ -75,10 +78,7 @@ local function update(property, value)
   call("UpdateProperty", property, tostring(value))
 end
 
-local function truthy(value)
-  local v = tostring(value or ""):lower()
-  return v == "1" or v == "true" or v == "on"
-end
+local truthy = Project.truthy
 
 local function seedRandom()
   -- Several sources: time, CPU clock, memory use, table address, device ID.
@@ -204,6 +204,10 @@ function Agent.refresh()
     print("HSL Keypad: scene/macro/source discovery failed: " .. tostring(scenes))
     scenes, macros, watch, listen = {}, {}, {}, {}
   end
+
+  local roomNames = {}
+  for _, room in ipairs(roomList) do roomNames[room.id] = room.name end
+  Agent.roomNames = roomNames
 
   local catalog = {
     rooms = roomList, lights = lights, fans = fans,
@@ -424,6 +428,18 @@ local function roomMediaChanged(roomId)
   end
 end
 
+Agent.rooms = Agent.rooms or Rooms.new({
+  call = call,
+  changed = function(id, state)
+    if Agent.core then Agent.core:stateChanged("room", id, state) end
+  end,
+})
+
+local function roomState(id)
+  if not Agent.roomNames[id] then return nil end
+  return Agent.rooms:state(id)
+end
+
 --- Advanced Lighting scene events: Activated = id*5, Deactivated = id*5+1.
 function OnDeviceEvent(firingDeviceId, eventId)
   firingDeviceId, eventId = tonumber(firingDeviceId), tonumber(eventId)
@@ -437,6 +453,7 @@ end
 
 function OnWatchedVariableChanged(idDevice, idVariable, strValue)
   idDevice, idVariable = tonumber(idDevice), tonumber(idVariable)
+  if Agent.rooms:variableChanged(idDevice, idVariable, strValue) then return end
   local media = Agent.roomMedia[idDevice]
   if media and (idVariable == Project.ROOM_AUDIO_VAR or idVariable == Project.ROOM_VIDEO_VAR) then
     local device = tonumber(strValue)
@@ -537,6 +554,11 @@ local function sourceCommand(kind, id, action)
   return false, "Sources can't do “" .. tostring(action) .. "”."
 end
 
+local function roomCommand(id, action, msg)
+  if not Agent.roomNames[id] then return false, "Room " .. id .. " isn't in this project." end
+  return Agent.rooms:command(id, action, msg)
+end
+
 -- Platform for core.lua -----------------------------------------------------------
 
 local platform = {}
@@ -613,6 +635,7 @@ function platform.state(kind, id)
   if kind == "fan" then return fanState(id) end
   if kind == "scene" then return sceneState(id) end
   if kind == "watch" or kind == "listen" then return sourceState(kind, id) end
+  if kind == "room" then return roomState(id) end
   return nil
 end
 
@@ -626,6 +649,7 @@ function platform.command(kind, id, action, msg)
   elseif kind == "scene" then ok, message = sceneCommand(id, action)
   elseif kind == "macro" then ok, message = macroCommand(id, action)
   elseif kind == "watch" or kind == "listen" then ok, message = sourceCommand(kind, id, action)
+  elseif kind == "room" then ok, message = roomCommand(id, action, msg)
   else return false, "This agent version doesn't support " .. tostring(kind) .. " yet."
   end
   return ok and true or false, message or (ok and nil or "Control4 didn't accept that command.")
@@ -827,10 +851,23 @@ function Agent.logProjectInfo()
   probeLog("macros", p.macros)
   for i, room in ipairs(p.rooms or {}) do
     print(string.format("room %s %s: %s watch, %s listen", tostring(room.id), tostring(room.name), tostring(room.watch), tostring(room.listen)))
-    for var = 1000, 1012 do
+    for _, var in ipairs({ 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1015, 1016, 1017, 1018, 1036 }) do
       if i > 3 then break end
       local ok, value = call("GetDeviceVariable", room.id, var)
       if ok and value ~= nil then print(string.format("  room var %d = %s", var, tostring(value))) end
+    end
+  end
+  -- Which sources say whether they're playing (decides how play/pause is sent).
+  local seen = {}
+  for _, source in pairs(Agent.sources) do
+    if not seen[source.device] then
+      seen[source.device] = true
+      local player = Agent.rooms:findPlayer(source.device)
+      local names = {}
+      for varId, name in pairs(player and player.vars or {}) do names[#names + 1] = name .. " = var " .. varId end
+      table.sort(names)
+      print(string.format("source %d %s: play state %s", source.device, source.name,
+        player and ("on " .. player.owner .. " (" .. table.concat(names, ", ") .. ")") or "not reported"))
     end
   end
   local okC, codeItems = call("GetAllCodeItems")

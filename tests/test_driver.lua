@@ -159,3 +159,23 @@ c.scenes = {}
 c.fire(MINUTE); c.fire(SETTLE)
 count, catalog = c.catalogs()
 check(count == before + 3 and #catalog.scenes == 0, "deleting the last scene is published")
+
+-- Room control, end to end through driver.lua ---------------------------------------------
+c = controller()
+C4.GetDeviceVariable = function(_, id, var) return id == 12 and ({ [1000] = "0", [1010] = "0", [1011] = "30", [1016] = "1", [1018] = "0" })[var] or nil end
+OnDriverLateInit()
+c.pair(1); c.pair(2)
+check(not c.listening["12:1011"], "no room is followed until a Mac asks")
+c.lines = {}
+c.say(1, { type = "watch", targets = { { kind = "room", id = 12 }, { kind = "room", id = 999 } } })
+check(#c.lines == 1 and c.lines[1].kind == "room" and c.lines[1].volume == 30 and c.lines[1].on == false, "watching a room replies with its state; an unknown room doesn't")
+c.lines = {}
+OnWatchedVariableChanged(12, 1011, "44")
+check(#c.lines == 1 and c.lines[1].volume == 44, "a volume change goes to the one Mac watching")
+c.sent = {}
+c.say(1, { type = "command", ref = "1", kind = "room", id = 12, action = "volumeUp" })
+check(c.sent[1] == "12 PULSE_VOL_UP {}" and c.lines[#c.lines].ok == true, "room command reaches the room")
+c.say(1, { type = "command", ref = "2", kind = "room", id = 999, action = "volumeUp" })
+check(#c.sent == 1 and c.lines[#c.lines].ok == false, "unknown room refused")
+OnWatchedVariableChanged(345, 1000, "1")
+check(Agent.lights[345].on == true, "lights still get their own variables")

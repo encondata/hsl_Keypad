@@ -21,6 +21,12 @@ local function unescape(s)
 end
 Project.unescape = unescape
 
+--- Control4's yes: "1", "True", "on"…
+function Project.truthy(value)
+  local v = tostring(value or ""):lower()
+  return v == "1" or v == "true" or v == "on"
+end
+
 local function field(block, ...)
   for _, tag in ipairs({ ... }) do
     local v = block:match("<" .. tag .. "[^>]*>(.-)</" .. tag .. ">")
@@ -186,6 +192,19 @@ end
 --- A source's catalog ID: stable, unique per room + device.
 function Project.sourceId(room, device) return room * 100000 + device end
 function Project.splitSourceId(id) return math.floor(id / 100000), id % 100000 end
+
+--- The state of the Digital Media queue a room is in ("Play", "Pause"…), from
+--- <queues><queue><state>Play</state><rooms><id>12</id>…</rooms></queue></queues>;
+--- nil if the room isn't in one.
+function Project.queueState(xml, roomId)
+  if type(xml) ~= "string" then return nil end
+  if not xml:find("<queue", 1, true) then xml = unescape(xml) end
+  for block in xml:gmatch("<queue[%s>].-</queue>") do
+    for id in (block:match("<rooms>(.-)</rooms>") or ""):gmatch("<id>%s*(%d+)%s*</id>") do
+      if tonumber(id) == roomId then return block:match("<state>%s*(.-)%s*</state>") end
+    end
+  end
+end
 
 --- A fan proxy's GET_SETUP reply → speed count (default 3), speed names
 --- (only when there's one per speed), and whether the fan really gave a count.

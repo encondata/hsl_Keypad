@@ -45,6 +45,7 @@ for building, testing and releasing see [DEVELOPMENT.md](DEVELOPMENT.md).
 | `driver.lua` | The **Control4 layer**: discovery, variable/event listeners, commands, server, properties, lifecycle. Everything that calls `C4:`. | Yes |
 | `core.lua` | The **protocol**: clients, pairing, tokens, catalog/state/command messages. Pure Lua; Control4 is injected (`deps`). | No |
 | `project.lua` | **Parsing** of project XML and UI-request replies: rooms, scenes, macros, room sources, fan setup. Pure Lua. | No |
+| `rooms.lua` | **Room transport and volume**: room commands, and following volume, mute and play state. | Injected |
 | `updates.lua` | GitHub release check: parse, compare versions, pick the latest. HTTP via an injected `C4:url()`. | Injected |
 | `flavor.lua` | Which package this is: `legacy` and the package's release file name (`asset`). The legacy build ships `legacy/flavor.lua` in its place. | No |
 | `devtools.lua` | **Developer builds only**: `ping`, `call`, `eval`, `logs` for a paired Mac while Developer Mode is on. Absent from production packages. | Yes |
@@ -99,6 +100,12 @@ there never takes lights and fans down with it.
   1002 (current video device). Watch is *active* when the room's video device is
   that source; Listen is active when the room has **no** video device and its
   audio device is that source (watching also sets the audio device).
+- Room transport and volume (`rooms.lua`): a room is followed from the first time a
+  Mac watches it or sends it `playPause`, so projects with many rooms don't pay for
+  the ones nobody uses. Play state is looked for on the source, then on the driver
+  behind it; sources that have none stay *unknown* to the Mac. For those, one-key
+  play/pause goes by what the agent last sent, and starts over when the room's
+  source changes. A change is pushed only if something the Mac sees is different.
 - Scenes: `RegisterDeviceEvent` on the AL agent for events `5·id` (activated)
   and `5·id+1` (deactivated) → `OnDeviceEvent`.
 - Changes go to `core:stateChanged(kind, id, state)`, which pushes only to Macs
@@ -113,6 +120,7 @@ there never takes lights and fans down with it.
 | fan | `ON`, `OFF`, `TOGGLE`, `SET_SPEED {SPEED}` |
 | scene | `ACTIVATE_SCENE` / `DEACTIVATE_SCENE` / `TOGGLE_SCENE {SCENE_ID}` to the AL agent |
 | macro | `EXECUTE_MACRO {id}` to the Macros agent |
+| room | `PLAY`, `PAUSE`, `STOP`, `SKIP_FWD`, `SKIP_REV`, `PULSE_VOL_UP` / `_DOWN`, `SET_VOLUME_LEVEL {LEVEL}`, `MUTE_ON` / `_OFF` / `_TOGGLE`, `ROOM_OFF` to the room |
 | watch / listen | `SELECT_VIDEO_DEVICE` / `SELECT_AUDIO_DEVICE {deviceid}` or `ROOM_OFF` to the room |
 
 Results go back as `result` messages; a command never throws past `core.lua`.

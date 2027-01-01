@@ -108,7 +108,9 @@ reached on the LAN, over the VPN, or after an IP change.
    "agentVersion":"0.0.1","token":"b9c1…","address":"192.168.1.50","netmask":"255.255.255.0"}
 ```
 
-`welcome` also carries `"os"`, and `"update":{"version":"0.0.4","url":"https://github.com/…/releases/tag/v0.0.4"}`
+`welcome` also carries `"os"`, `"features"` — what the agent can do beyond the
+first protocol, currently `["room"]` (room transport and volume; absent from older
+agents, which answer room commands with "Malformed command.") — and `"update":{"version":"0.0.4","url":"https://github.com/…/releases/tag/v0.0.4"}`
 when the agent knows of a newer release; when it finds one later it sends
 `{"type":"update","version":…,"url":…}` to every connected Mac.
 
@@ -164,6 +166,7 @@ The app subscribes, per controller, to what is on its buttons (all pages):
 ← {"type":"state","kind":"fan","id":402,"on":true,"speed":2}
 ← {"type":"state","kind":"scene","id":3,"active":true}
 ← {"type":"state","kind":"watch","id":1200200,"active":true}
+← {"type":"state","kind":"room","id":12,"on":true,"volume":35,"discrete":true,"muted":false,"playing":true,"source":200}
 ```
 
 `watch` replaces the previous subscription; the agent replies with current
@@ -171,6 +174,18 @@ state for every target, then sends `state` on each change. Macros have no state.
 Scene state comes from Advanced Lighting events (Activated = id×5,
 Deactivated = id×5+1); a source is `active` while its room's current video
 (Watch) or audio (Listen) device is that source.
+
+A **room**'s `id` is its catalog room ID. Anything the controller doesn't report is
+left out rather than guessed:
+
+| Field | Meaning |
+|---|---|
+| `on` | something is selected in the room |
+| `volume` | 0–100; absent when the room has no volume level |
+| `discrete` | `false` = the volume can only go up and down. Show a slider only when this isn't `false` **and** `volume` is present: some TVs claim a settable volume but never report a level |
+| `muted` | absent when the room can't tell (a TV with only a mute toggle): use `toggleMute` there |
+| `playing` | `true` / `false`; absent when the source doesn't say (many don't) |
+| `source` | device ID of what's on, as in `watch` / `listen` `device` |
 
 ## Commands
 
@@ -192,6 +207,12 @@ Deactivated = id×5+1); a source is `active` while its room's current video
 | watch, listen | `select`  | —                             | `SELECT_VIDEO_DEVICE` / `SELECT_AUDIO_DEVICE` in that room |
 | watch, listen | `roomOff` | —                             | `ROOM_OFF` for that room |
 | watch, listen | `toggle`  | —                             | room off if this source is active, else select it |
+| room  | `play` `pause` `stop` `next` `previous` | — | to whatever is on in the room |
+| room  | `playPause`   | —                             | for a single key: pause if playing, play if paused. If the source doesn't say, the agent alternates, starting with pause; `playing` stays absent. Fails if nothing is on |
+| room  | `volume`      | `"value": 0–100`              | |
+| room  | `volumeUp` `volumeDown` | —                   | one step |
+| room  | `mute` `unmute` `toggleMute` | —              | |
+| room  | `off`         | —                             | |
 
 ## App side: controllers, sites, pages
 

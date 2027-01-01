@@ -8,7 +8,7 @@
 --   platform = {
 --     info()                          -> { project=, os=, address=, netmask= }
 --     catalog()                       -> { rooms=, lights=, fans=, scenes=, macros=, watch=, listen= }
---     state(kind, id)                 -> { on=, level=, speed=, active= } or nil
+--     state(kind, id)                 -> { on=, level=, speed=, active=, … } or nil
 --     command(kind, id, action, msg)  -> true | false, "message"
 --   },
 --   store = { get(key) -> value, set(key, value) },   -- persists across reboots
@@ -31,7 +31,11 @@ Core.MAX_BAD_CODES = 5      -- wrong pairing codes before a lockout
 Core.LOCKOUT_SECONDS = 60
 Core.MAX_HOLD_SECONDS = 20  -- longest hold-to-dim; the app stops its own at 15
 
-local KINDS = { light = true, fan = true, scene = true, macro = true, watch = true, listen = true }
+local KINDS = { light = true, fan = true, scene = true, macro = true, watch = true, listen = true, room = true }
+
+--- What this agent can do beyond the first protocol, so the app doesn't have to
+--- compare versions: "room" = room transport and volume.
+Core.FEATURES = { "room" }
 
 local function hex(random, n)
   local out = {}
@@ -247,6 +251,7 @@ function Core:hello(handle, client, msg)
     controllerId = self.controllerId,
     project = info.project,
     agentVersion = Core.VERSION,
+    features = json.array(Core.FEATURES),
     os = info.os,
     token = client.token,
     address = info.address,

@@ -105,6 +105,39 @@ know, so probing is safe. Project items' `<state>` is **escaped XML** inside XML
   { deviceid = id })`, `SendToDevice(room, "ROOM_OFF")` (also the form Composer
   programming uses).
 
+## Room transport and volume
+
+Confirmed on **OS 3.3.1** in one room (a streaming box on a TV, watching the TV while
+each command was sent): `PULSE_VOL_UP`, `PULSE_VOL_DOWN`, `MUTE_TOGGLE`, `PAUSE`, `PLAY`.
+The other commands below are from other people's integrations. Nothing here has been
+tried on X4 yet.
+
+- **Variables** (DriverWorks API, "List of Room Variables"; names as in Snap One's
+  `drivers-common-public`): 1000 CURRENT_SELECTED_DEVICE, 1010 POWER_STATE,
+  1011 CURRENT_VOLUME, 1016 HAS_DISCRETE_VOLUME, 1017 HAS_DISCRETE_MUTE, 1018 IS_MUTED,
+  1036 PLAYING_AUDIO_DEVICE. 1036 isn't in the documented list but exists on 3.3.1.
+- **A room with no volume level reports 1011 = `-1`**, and can still have 1016 = `1`
+  (seen with a TV as the volume device: its driver claims discrete volume).
+- **1018 (IS_MUTED) stayed `0` while the TV was muted** in a room with 1017 = `0`, so
+  "not muted" means nothing there.
+- **`PLAYPAUSE` sent to the source did nothing** (a `media_player.c4i` source), while
+  `PAUSE` and `PLAY` sent to the room worked. For one key, alternate those.
+- **Commands** to the room: `PLAY`, `PAUSE`, `STOP`, `SKIP_FWD`, `SKIP_REV`,
+  `PULSE_VOL_UP`, `PULSE_VOL_DOWN`, `SET_VOLUME_LEVEL {LEVEL}`, `MUTE_ON`, `MUTE_OFF`,
+  `MUTE_TOGGLE`. The DriverWorks docs don't list them as room commands; they're what
+  pyControl4 (Home Assistant's Control4 integration) sends. The docs do say a room
+  passes commands it doesn't recognize on to the selected device.
+- **Play state** has no single variable. Home Assistant reads PLAYING / PAUSED /
+  STOPPED variables on the source or its parent; for Digital Media (agent 100002)
+  variable 1006 is XML listing each queue's `<state>` and rooms. On 3.3.1, none of
+  the streaming-box and app sources (`media_player.c4i`) had such variables, on the
+  source or its driver, so expect *unknown* to be common.
+- **Don't read or log 1031 (CURRENT MEDIA INFO).** Another driver's author reports it
+  carries streaming licenses and access tokens.
+
+To confirm: run **Log Project Info** with something playing. It lists the room
+variables above and, per source, whether and where play state was found.
+
 ## Fans
 
 - Discovered via `GetDevices({ C4iNames = "fan.c4i" })` (proxy driver `fan.c4i`).
