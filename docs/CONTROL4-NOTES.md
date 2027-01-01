@@ -156,6 +156,10 @@ know, so probing is safe. Project items' `<state>` is **escaped XML** inside XML
 - `C4:GetVersionInfo().version` → e.g. `4.3.0.766029-res`; `_VERSION` is `Lua 5.1`.
 - Project-change system events used: `OnItemAdded`, `OnItemRemoved`,
   `OnItemNameChanged`, `OnItemMoved` (looked up in `C4SystemEvents`).
+- The DriverWorks docs describe **no event for editing a scene or macro**, so the
+  agent asks the Advanced Lighting and Macros agents for their lists once a
+  minute and compares. Not checked on a controller: whether an undocumented event
+  covers it.
 - `C4:CreateServer` / `ServerSend` / `ServerCloseClient` (3.3.0+) for the TCP
   listener; `C4:url()` (2.8.1+) for HTTPS to GitHub.
 

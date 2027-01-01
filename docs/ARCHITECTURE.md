@@ -71,6 +71,12 @@ system events (`OnItemAdded/Removed/NameChanged/Moved`, coalesced by
 `scheduleRefresh`). Returns whether anything changed so the catalog revision
 only moves when needed.
 
+Two things have no documented event: a scene or macro being edited, and a fan
+that wasn't ready at startup becoming ready. `Agent.recheck` looks for them once
+a minute — normally two `SendUIRequest`s, plus any fan still missing its speeds or
+variables — and schedules a refresh only when something differs. An agent that
+doesn't answer is not taken as an empty list.
+
 | Kind | Source of truth |
 |---|---|
 | Lights | `GetDevices{C4iNames="light_v2.c4i,…"}`; state from variables 1000 (state) / 1001 (level). |
@@ -134,13 +140,16 @@ Results go back as `result` messages; a command never throws past `core.lua`.
 - **Clients** keyed by server handle; each must `hello` first.
 - **Pairing**: a 6-digit code (shown in Composer) → a 40-hex-char token, stored
   per Mac (`{device, paired}`) in persistence. Five wrong codes lock pairing for
-  60 s. Tokens are revocable (**Unpair All**). Rejections are sent *before* the
+  60 s. Tokens are revocable (**Unpair All**, which also replaces the pairing code). Rejections are sent *before* the
   connection closes, so the app can show "unauthorized" instead of retrying.
 - **Controller ID**: a UUID made on first run and persisted (`hsl.controllerId`).
 - **Catalog**: full catalog after `welcome` and whenever discovery reports a
   change; `revision` increases (and restarts bump it) so the app can spot gaps.
 - **Watch**: each Mac sends the set of `(kind, id)` on its buttons; the agent
   replies with current state, then pushes changes.
+- **Holds**: a light being dimmed stays pressed in Control4 until `rampStop`. The
+  core remembers what each Mac is holding and sends the release itself if that Mac
+  disconnects, is unpaired, or hasn't let go after `Core.MAX_HOLD_SECONDS` (20 s).
 - **Extension hook**: unknown message types go to `deps.extension` — used only by
   developer builds for `{"type":"dev"}`.
 

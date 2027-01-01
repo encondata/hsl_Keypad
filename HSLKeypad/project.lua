@@ -111,6 +111,34 @@ function Project.probe(c4, deviceId, requests, tags)
   return {}, log
 end
 
+--- One agent's scenes or macros: what it answers to the first request that
+--- works, else what its project item data holds. `agentItems` is a function, so
+--- the project's agents are only read when that's needed. Returns the records,
+--- the log of requests, which source worked, and whether there was any answer
+--- at all (an empty list isn't the same as no reply).
+function Project.agentList(c4, agentId, requests, tags, itemTags, agentItems)
+  local found, log, request = Project.probe(c4, agentId, requests, tags)
+  if #found == 0 and agentId then
+    found = Project.fromItemData(agentItems(), agentId, itemTags)
+    if #found > 0 then request = "project item data" end
+  end
+  local answered = #found > 0
+  for _, entry in ipairs(log) do answered = answered or type(entry.reply) == "string" end
+  return found, log, request, answered
+end
+
+--- true if `records` ({id, name} list) and `known` (id -> { name }) hold the
+--- same ids and names.
+function Project.sameRecords(records, known)
+  local count = 0
+  for _ in pairs(known) do count = count + 1 end
+  if #records ~= count then return false end
+  for _, r in ipairs(records) do
+    if not known[r.id] or known[r.id].name ~= r.name then return false end
+  end
+  return true
+end
+
 --- Records (id + name) stored in one project item's own data, e.g. scenes
 --- kept in the Advanced Lighting agent's item data.
 function Project.fromItemData(items, itemId, tags)
@@ -159,19 +187,20 @@ end
 function Project.sourceId(room, device) return room * 100000 + device end
 function Project.splitSourceId(id) return math.floor(id / 100000), id % 100000 end
 
---- A fan proxy's GET_SETUP reply → speed count (default 3) and speed names
---- (only when there's one per speed).
+--- A fan proxy's GET_SETUP reply → speed count (default 3), speed names
+--- (only when there's one per speed), and whether the fan really gave a count.
 function Project.fanSetup(xml)
-  if type(xml) ~= "string" then return 3, nil end
+  if type(xml) ~= "string" then return 3, nil, false end
   local count = tonumber(field(xml, "speeds_count", "speed_count", "discrete_levels") or "")
-  if not count or count < 1 or count > 10 then count = 3 end
+  local known = count ~= nil and count >= 1 and count <= 10
+  if not known then count = 3 end
   local names = {}
   for name in (field(xml, "speed_names") or ""):gmatch("[^,]+") do
     name = name:match("^%s*(.-)%s*$")
     if name ~= "" then names[#names + 1] = name end
   end
   if #names ~= count then names = nil end
-  return count, names
+  return count, names, known
 end
 
 return Project

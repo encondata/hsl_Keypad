@@ -29,6 +29,7 @@ Core.VERSION = "0.0.7"
 Core.MAX_LINE = 64 * 1024
 Core.MAX_BAD_CODES = 5      -- wrong pairing codes before a lockout
 Core.LOCKOUT_SECONDS = 60
+Core.MAX_HOLD_SECONDS = 20  -- longest hold-to-dim; the app stops its own at 15
 
 local KINDS = { light = true, fan = true, scene = true, macro = true, watch = true, listen = true }
 
@@ -79,13 +80,18 @@ function Core:pairedDevices()
   return list
 end
 
---- Forgets every Mac (or one by device name) and disconnects it.
+--- Forgets every Mac (or one by device name) and disconnects it. Forgetting
+--- every Mac also replaces the pairing code, so the old one can't pair again.
 function Core:revoke(device)
   for token, info in pairs(self.tokens) do
     if device == nil or info.device == device then self.tokens[token] = nil end
   end
   self.deps.store.set("tokens", self.tokens)
-  if self.deps.pairingChanged then self.deps.pairingChanged() end
+  if device == nil then
+    self:newPairingCode()  -- also reports the pairing change
+  elseif self.deps.pairingChanged then
+    self.deps.pairingChanged()
+  end
   for handle, client in pairs(self.clients) do
     if client.token and not self.tokens[client.token] then self:reject(handle, "This Mac was unpaired in Composer.") end
   end
@@ -94,11 +100,42 @@ end
 -- Connections -----------------------------------------------------------------
 
 function Core:connected(handle)
-  self.clients[handle] = { buffer = "", authed = false, watch = {} }
+  self.clients[handle] = { buffer = "", authed = false, watch = {}, held = {} }
 end
 
 function Core:disconnected(handle)
+  local client = self.clients[handle]
   self.clients[handle] = nil
+  if client then self:releaseAll(client) end
+end
+
+-- Hold-to-dim: a light being ramped stays "pressed" in Control4 until it gets
+-- rampStop. client.held (light ID -> marker for that press) remembers what a Mac
+-- is holding, so the agent can let go if the Mac can't.
+
+function Core:release(client, id)
+  client.held[id] = nil
+  self:log("releasing light " .. tostring(id) .. ": its Mac didn't")
+  local ok, err = pcall(self.deps.platform.command, "light", id, "rampStop", {})
+  if not ok then self:log("release failed: " .. tostring(err)) end
+end
+
+function Core:releaseAll(client)
+  local ids = {}
+  for id in pairs(client.held) do ids[#ids + 1] = id end
+  for _, id in ipairs(ids) do self:release(client, id) end
+end
+
+--- Notes a successful rampStart / rampStop. A Mac that sleeps or drops off
+--- Wi-Fi may never be reported as disconnected, so each hold also has a limit.
+function Core:trackHold(client, id, action)
+  if action == "rampStop" then client.held[id] = nil end
+  if action ~= "rampStart" then return end
+  local press = {}
+  client.held[id] = press
+  self.deps.later(Core.MAX_HOLD_SECONDS, function()
+    if client.held[id] == press then self:release(client, id) end
+  end)
 end
 
 --- Raw bytes from a client; split on newlines (use :line if the transport
@@ -132,7 +169,10 @@ end
 function Core:reject(handle, message)
   self:send(handle, { type = "error", code = "unauthorized", message = message })
   local client = self.clients[handle]
-  if client then client.authed = false end
+  if client then
+    client.authed = false
+    self:releaseAll(client)
+  end
   self.deps.later(0.5, function()
     self.clients[handle] = nil
     self.deps.close(handle)
@@ -159,7 +199,7 @@ function Core:line(handle, line)
   if not client.authed then return self:reject(handle, "Say hello first.") end
   if kind == "catalog" then return self:sendCatalog(handle, msg.ref) end
   if kind == "watch" then return self:watch(handle, client, msg) end
-  if kind == "command" then return self:command(handle, msg) end
+  if kind == "command" then return self:command(handle, client, msg) end
   if self.deps.extension then
     local reply = self.deps.extension(msg)
     if reply then
@@ -265,8 +305,8 @@ end
 
 function Core:watch(handle, client, msg)
   client.watch = {}
-  for _, t in ipairs(msg.targets or {}) do
-    if KINDS[t.kind] and type(t.id) == "number" then
+  for _, t in ipairs(type(msg.targets) == "table" and msg.targets or {}) do
+    if type(t) == "table" and KINDS[t.kind] and type(t.id) == "number" then
       client.watch[key(t.kind, t.id)] = true
       local state = self.deps.platform.state(t.kind, t.id)
       if state then self:send(handle, self:stateMessage(t.kind, t.id, state)) end
@@ -286,7 +326,7 @@ function Core:stateChanged(kind, id, state)
   end
 end
 
-function Core:command(handle, msg)
+function Core:command(handle, client, msg)
   local ref = msg.ref
   if not KINDS[msg.kind] or type(msg.id) ~= "number" or type(msg.action) ~= "string" then
     return self:send(handle, { type = "result", ref = ref, ok = false, message = "Malformed command." })
@@ -297,6 +337,7 @@ function Core:command(handle, msg)
     return self:send(handle, { type = "result", ref = ref, ok = false, message = "The agent hit an error running that." })
   end
   if result then
+    if msg.kind == "light" then self:trackHold(client, msg.id, msg.action) end
     self:send(handle, { type = "result", ref = ref, ok = true })
   else
     self:send(handle, { type = "result", ref = ref, ok = false, message = message or "That didn't work." })

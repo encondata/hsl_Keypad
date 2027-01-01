@@ -26,14 +26,17 @@ local LIGHT_FILES = "light_v2.c4i,light_v2.c4z"
 local FAN_FILES = "fan.c4i,fan.c4z"            -- (SDK gap) confirm on a real project
 local LIGHT_STATE_VAR, LIGHT_LEVEL_VAR = 1000, 1001  -- light_v2: Light State, Brightness Percent
 local REFRESH_DELAY_MS = 2000                  -- coalesce bursts of project-change events
+local RECHECK_INTERVAL_MS = 60 * 1000          -- look for changes with no documented event
 
 Agent = Agent or {
   core = nil,
   catalog = nil,
   lights = {},        -- deviceId -> { name, room, dimmable, on, level }
-  fans = {},          -- deviceId -> { name, room, speeds, on, speed, vars = { [varId] = "on"|"speed" } }
+  fans = {},          -- deviceId -> { name, room, speeds, speedNames, known, on, speed, vars = { [varId] = "on"|"speed" } }
+                      -- known: the fan told us its speeds (otherwise 3 is a guess)
   port = nil,
   refreshTimer = nil,
+  recheckTimer = nil,
   rampButton = {},    -- deviceId -> BUTTON_ID being held
   connected = 0,
   alAgent = nil,      -- Advanced Lighting agent device ID
@@ -112,7 +115,8 @@ local function fanVariables(deviceId)
 end
 
 --- A fan's speed count and names from its proxy (X4: GET_SETUP →
---- <fan_setup><speeds_count>4</speeds_count><speed_names>Low,…</speed_names>).
+--- <fan_setup><speeds_count>4</speeds_count><speed_names>Low,…</speed_names>),
+--- and whether the fan answered with them.
 local function fanSetup(deviceId)
   local ok, reply = call("SendUIRequest", deviceId, "GET_SETUP", {})
   return Project.fanSetup(ok and reply or nil)
@@ -147,11 +151,15 @@ function Agent.refresh()
   for id, d in pairs(devices(FAN_FILES)) do
     id = tonumber(id)
     if id then
+      -- Read every time: a fan that wasn't ready at startup answers later. If it
+      -- doesn't answer now, keep what it said before.
       local old = Agent.fans[id] or {}
-      local speeds, names = old.speeds, old.speedNames
-      if not speeds then speeds, names = fanSetup(id) end
+      local speeds, names, known = fanSetup(id)
+      if not known and old.known then speeds, names, known = old.speeds, old.speedNames, true end
+      local vars = fanVariables(id)
+      if next(vars) == nil and old.vars then vars = old.vars end
       newFans[id] = { name = d.deviceName, room = tonumber(d.roomId), speeds = speeds, speedNames = names,
-                      on = old.on, speed = old.speed, vars = fanVariables(id) }
+                      known = known, on = old.on, speed = old.speed, vars = vars }
       local fan = { id = id, room = tonumber(d.roomId), name = d.deviceName or ("Fan " .. id), speeds = speeds }
       if names and #names > 0 then fan.speedNames = json.array(names) end
       fans[#fans + 1] = fan
@@ -172,9 +180,11 @@ function Agent.refresh()
       listen(id, LIGHT_LEVEL_VAR)
     end
   end
+  local newFanVars = {}
   for id, fan in pairs(newFans) do
-    if not Agent.fans[id] then
-      for varId in pairs(fan.vars) do listen(id, varId) end
+    local heard = Agent.fans[id] and Agent.fans[id].vars or {}
+    for varId in pairs(fan.vars) do
+      if not heard[varId] then newFanVars[#newFanVars + 1] = { id, varId } end
     end
   end
   for id in pairs(Agent.lights) do
@@ -184,6 +194,8 @@ function Agent.refresh()
     end
   end
   Agent.lights, Agent.fans = newLights, newFans
+  -- After the swap: the first value may arrive right away, and belongs in newFans.
+  for _, v in ipairs(newFanVars) do listen(v[1], v[2]) end
 
   -- Scenes, macros and Watch/Listen rely on undocumented replies; if their
   -- discovery fails, log it and keep lights and fans working.
@@ -202,12 +214,26 @@ function Agent.refresh()
   return changed
 end
 
+local function readAgentItems()
+  local ok, xml = call("GetProjectItems", "AGENTS", "NO_ROOT_TAGS")
+  return Project.items(ok and xml or nil)
+end
+
+local function listScenes(agentItems)
+  return Project.agentList(call, Agent.alAgent, Project.SCENE_REQUESTS, { "scene_info", "scene", "item" },
+    { "scene_info", "scene" }, agentItems)
+end
+
+local function listMacros(agentItems)
+  return Project.agentList(call, Agent.macroAgent, Project.MACRO_REQUESTS, { "macro", "item" }, { "macro" }, agentItems)
+end
+
 --- Scenes, macros, and Watch/Listen sources. Adds any rooms it finds to
 --- `rooms`/`roomList`; registers for scene events and room media variables.
 function Agent.discoverExtras(rooms, roomList)
   local probes = {}
-  local okA, agentsXml = call("GetProjectItems", "AGENTS", "NO_ROOT_TAGS")
-  local agentItems = Project.items(okA and agentsXml or nil)
+  local agentItems = readAgentItems()
+  local function sameItems() return agentItems end
   local okL, locationsXml = call("GetProjectItems", "LOCATIONS", "NO_ROOT_TAGS")
   local roomItems = {}
   for _, item in ipairs(Project.items(okL and locationsXml or nil)) do
@@ -223,11 +249,7 @@ function Agent.discoverExtras(rooms, roomList)
 
   -- Advanced Lighting scenes
   Agent.alAgent = Project.findAgent(call, Project.AL_FILES, "advanced lighting", agentItems)
-  local foundScenes, sceneLog, sceneRequest = Project.probe(call, Agent.alAgent, Project.SCENE_REQUESTS, { "scene_info", "scene", "item" })
-  if #foundScenes == 0 and Agent.alAgent then
-    foundScenes = Project.fromItemData(agentItems, Agent.alAgent, { "scene_info", "scene" })
-    if #foundScenes > 0 then sceneRequest = "project item data" end
-  end
+  local foundScenes, sceneLog, sceneRequest = listScenes(sameItems)
   probes.scenes = { agent = Agent.alAgent, request = sceneRequest, log = sceneLog }
   local scenes, newScenes = {}, {}
   for _, s in ipairs(foundScenes) do
@@ -247,11 +269,7 @@ function Agent.discoverExtras(rooms, roomList)
 
   -- Macros
   Agent.macroAgent = Project.findAgent(call, Project.MACRO_FILES, "macro", agentItems)
-  local foundMacros, macroLog, macroRequest = Project.probe(call, Agent.macroAgent, Project.MACRO_REQUESTS, { "macro", "item" })
-  if #foundMacros == 0 and Agent.macroAgent then
-    foundMacros = Project.fromItemData(agentItems, Agent.macroAgent, { "macro" })
-    if #foundMacros > 0 then macroRequest = "project item data" end
-  end
+  local foundMacros, macroLog, macroRequest = listMacros(sameItems)
   probes.macros = { agent = Agent.macroAgent, request = macroRequest, log = macroLog }
   local macros, newMacros = {}, {}
   for _, m in ipairs(foundMacros) do
@@ -332,6 +350,30 @@ local function scheduleRefresh()
     Agent.updateStatus()
   end, false)
   Agent.refreshTimer = ok and timer or nil
+end
+
+--- Control4 documents no event for a scene or macro being added, renamed or
+--- deleted, or for a fan that wasn't ready at startup becoming ready. Look for
+--- those with a few cheap requests; only refresh when something is different.
+function Agent.recheck()
+  local items
+  local function agentItems()
+    items = items or readAgentItems()
+    return items
+  end
+  local scenes, _, _, scenesAnswered = listScenes(agentItems)
+  local macros, _, _, macrosAnswered = listMacros(agentItems)
+  local changed = (scenesAnswered and not Project.sameRecords(scenes, Agent.scenes))
+    or (macrosAnswered and not Project.sameRecords(macros, Agent.macros))
+  for id, fan in pairs(Agent.fans) do
+    if not fan.known and select(3, fanSetup(id)) then changed = true end
+    if next(fan.vars) == nil and next(fanVariables(id)) ~= nil then changed = true end
+  end
+  if changed then
+    log("scenes, macros or fans changed")
+    scheduleRefresh()
+  end
+  return changed
 end
 
 -- State -------------------------------------------------------------------------
@@ -679,6 +721,9 @@ function OnDriverLateInit()
       if C4SystemEvents[name] then call("RegisterSystemEvent", C4SystemEvents[name], 0) end
     end
   end
+
+  local okRecheck, recheckTimer = call("SetTimer", RECHECK_INTERVAL_MS, function() Agent.recheck() end, true)
+  Agent.recheckTimer = okRecheck and recheckTimer or nil
 
   startServer()
   update("Agent Version", Agent.versionText())

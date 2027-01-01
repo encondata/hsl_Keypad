@@ -54,7 +54,7 @@ publishes what can be assigned, runs commands, and reports state live.
 | Advanced Lighting scenes | toggle or activate, live active state |
 | Macros | run |
 | Watch / Listen | select a room's source, toggle (selected → room off), room off, live state |
-| Project changes | devices added, removed, renamed or moved are republished automatically |
+| Project changes | devices added, removed, renamed or moved are republished automatically; scene and macro edits within about a minute |
 | Updates | checks GitHub daily (and on demand) for a newer release; shown in Composer and in the Mac app with a download link |
 | Composer | properties: Agent Version, Update Status, Automatic Update Check, Site Name, Port, Pairing Code, Paired Macs, Status, Debug Mode · actions: New Pairing Code, Unpair All Macs, Refresh Devices, Check for Updates, Log Project Info |
 

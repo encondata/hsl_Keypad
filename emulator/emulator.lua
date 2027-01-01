@@ -12,7 +12,8 @@
 -- Console commands (type into the bridge): help, props, level <id> <0-100>,
 -- fan <id> <speed>, scene <id> on|off, watch|listen <room> <device>,
 -- roomoff <room>, rename <id> <name>, add <light|fan> <roomId> <name>,
--- remove <id>, action <ActionCommand>, set <Property> <value>
+-- addscene <name>, addmacro <name>, remove <id>, action <ActionCommand>,
+-- set <Property> <value>
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)") or "./"
 package.path = here .. "../HSLKeypad/?.lua;" .. package.path
@@ -398,7 +399,7 @@ end
 local function console(text)
   local cmd, rest = text:match("^(%S+)%s*(.*)$")
   if cmd == "help" then
-    print("commands: props | level <id> <0-100> | fan <id> <speed> | scene <id> on|off | watch <room> <device> | listen <room> <device> | roomoff <room> | rename <id> <name> | add <light|fan> <roomId> <name> | remove <id> | action <Command> | set <Property> <value>")
+    print("commands: props | level <id> <0-100> | fan <id> <speed> | scene <id> on|off | watch <room> <device> | listen <room> <device> | roomoff <room> | rename <id> <name> | add <light|fan> <roomId> <name> | addscene <name> | addmacro <name> | remove <id> | action <Command> | set <Property> <value>")
   elseif cmd == "props" then
     local names = {}
     for k in pairs(Properties) do names[#names + 1] = k end
@@ -424,6 +425,12 @@ local function console(text)
       nextDeviceId = nextDeviceId + 1
       projectChanged("OnItemAdded")
     end
+  elseif (cmd == "addscene" or cmd == "addmacro") and rest ~= "" then
+    -- Like Composer: no project-change event; the agent finds it within a minute.
+    local id = 20
+    while scenes[id] or macros[id] do id = id + 1 end
+    if cmd == "addscene" then scenes[id] = { name = rest, active = false } else macros[id] = rest end
+    print("added " .. cmd:sub(4) .. " " .. id)
   elseif cmd == "remove" then
     local id = tonumber(rest)
     if devicesById[id] then devicesById[id] = nil; projectChanged("OnItemRemoved") end

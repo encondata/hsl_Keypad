@@ -91,3 +91,5 @@ check(n4 == 4 and names4 and #names4 == 4 and names4[3] == "Medium High", "fan s
 local n2, names2 = Project.fanSetup("<fan_setup><speeds_count>2</speeds_count><speed_names>Low,Med,High</speed_names></fan_setup>")
 check(n2 == 2 and names2 == nil, "fan names ignored when they don't match the count")
 check(Project.fanSetup(nil) == 3 and Project.fanSetup("<x/>") == 3, "no setup → 3 speeds")
+check(select(3, Project.fanSetup("<x/>")) == false and select(3, Project.fanSetup("<fan_setup><speeds_count>3</speeds_count></fan_setup>")) == true,
+  "a guessed speed count is told apart from a real one")

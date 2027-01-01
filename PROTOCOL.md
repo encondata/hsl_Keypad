@@ -124,7 +124,8 @@ controller's IP/netmask.)*
 
 Right after `welcome` the agent sends the full catalog unprompted, and sends it
 again (or a delta) whenever the project changes — devices added, removed,
-renamed, moved between rooms, scenes or macros edited. The app never has to ask,
+renamed, moved between rooms, scenes or macros edited (those within about a
+minute: Control4 documents no event for them). The app never has to ask,
 but may: `{"type":"catalog","ref":"1"}`.
 
 ```json
@@ -183,7 +184,7 @@ Deactivated = id×5+1); a source is `active` while its room's current video
 | light | `on` `off` `toggle` | —                       | |
 | light | `level`       | `"value": 0–100`              | right-click slider, "Set level" click action |
 | light | `rampStart`   | `"direction": "up" \| "down"` | press-and-hold *(SDK)* |
-| light | `rampStop`    | —                             | on release; app sends after 15 s max as a safety |
+| light | `rampStop`    | —                             | on release; app sends after 15 s max as a safety. The agent sends it itself if the Mac disconnects, is unpaired, or hasn't after 20 s |
 | fan   | `on` `off` `toggle` | —                       | |
 | fan   | `speed`       | `"value": 0…speeds`           | 0 = off |
 | scene | `activate` `toggle` `off` | —                 | |

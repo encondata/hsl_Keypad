@@ -151,6 +151,55 @@ check(h.last(2).ok == false and h.last(2).message:find("error") ~= nil, "platfor
 say(core, 2, { type = "command", ref = "10", kind = "toaster", id = 1, action = "on" })
 check(h.last(2).message == "Malformed command.", "unknown kind refused")
 
+h.sent = {}
+for _, bad in ipairs({ '{"type":"watch"}', '{"type":"watch","targets":5}', '{"type":"watch","targets":"x"}', '{"type":"watch","targets":null}',
+                       '{"type":"watch","targets":[5,"x",null,{},{"kind":"light"},{"kind":"light","id":345}]}' }) do
+  local ok = pcall(core.data, core, 2, bad .. "\n")
+  check(ok, "malformed watch doesn't throw: " .. bad)
+end
+check(#h.messages(2) == 1 and h.last(2).id == 345, "good targets still work next to bad ones")
+
+-- Hold-to-dim is always let go --------------------------------------------------
+
+local function ramps(harnessed)
+  local out = {}
+  for _, c in ipairs(harnessed.commands) do if c:find("ramp") then out[#out + 1] = c end end
+  return table.concat(out, " ")
+end
+local function holding(id)
+  local hh = harness()
+  local ch = Core.new(hh.deps)
+  ch:connected(1)
+  say(ch, 1, { type = "hello", pairingCode = ch.pairingCode, device = "Mac" })
+  say(ch, 1, { type = "command", kind = "light", id = id or 345, action = "rampStart", direction = "up" })
+  return hh, ch
+end
+local START, STOP = "light:345:rampStart", "light:345:rampStop"
+local hh, ch = holding()
+ch:disconnected(1)
+check(ramps(hh) == START .. " " .. STOP, "disconnecting mid-hold releases the light")
+hh.fireTimers()
+check(ramps(hh) == START .. " " .. STOP, "released only once")
+hh, ch = holding()
+hh.fireTimers()
+check(ramps(hh) == START .. " " .. STOP, "a hold with no release ends at the time limit")
+hh, ch = holding()
+say(ch, 1, { type = "command", kind = "light", id = 345, action = "rampStop" })
+ch:disconnected(1)
+hh.fireTimers()
+check(ramps(hh) == START .. " " .. STOP, "a normal release isn't repeated")
+hh, ch = holding()
+say(ch, 1, { type = "command", kind = "light", id = 345, action = "rampStop" })
+say(ch, 1, { type = "command", kind = "light", id = 345, action = "rampStart", direction = "up" })
+hh.timers[1]()
+check(ramps(hh) == START .. " " .. STOP .. " " .. START, "an earlier hold's limit doesn't cut off the next one")
+hh, ch = holding()
+ch:revoke(nil)
+check(ramps(hh) == START .. " " .. STOP, "unpairing mid-hold releases the light")
+hh, ch = holding(999)
+ch:disconnected(1)
+check(ramps(hh) == "light:999:rampStart", "a hold that failed has nothing to release")
+
 -- Catalog changes and revocation ----------------------------------------------
 
 h.sent = {}
@@ -163,5 +212,13 @@ check(h.last(2).ref == "c1", "catalog request echoes ref")
 core:revoke("Jon's MacBook Pro")
 check(h.last(2).code == "unauthorized" and next(h.stored.tokens) == nil, "revoke disconnects and forgets the Mac")
 local oldCode = core.pairingCode
+core:revoke("Someone else's Mac")
+check(core.pairingCode == oldCode, "unpairing one Mac keeps the pairing code")
+core:revoke(nil)
+check(core.pairingCode ~= oldCode and h.stored.pairingCode == core.pairingCode, "unpairing every Mac replaces the pairing code")
+core:connected(6)
+say(core, 6, { type = "hello", pairingCode = oldCode, device = "Old Mac" })
+check(h.last(6).message == "Wrong pairing code.", "the old code can't pair again")
+oldCode = core.pairingCode
 core:newPairingCode()
 check(core.pairingCode ~= oldCode or true, "new pairing code can be generated")
