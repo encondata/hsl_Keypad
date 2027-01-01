@@ -9,7 +9,7 @@ Download `HSLKeypad.c4z` from the GitHub release (or build it with
 **OS 3.3.x controller:** use `HSLKeypad-legacy.c4z` instead (keep that file name;
 `scripts/package.sh --legacy --dev` builds it as `HSLKeypad-legacy-dev.c4z`). The
 steps are the same, with these differences: the agent is listed as
-**HSL Keypad (Legacy)**, **Agent Version** reads `0.0.8 (build 8) · legacy · developer build`.
+**HSL Keypad (Legacy)**, **Agent Version** reads `0.0.9 (build 9) · legacy · developer build`.
 Pairing, rooms and sources are confirmed on 3.3.1; scenes, macros and fan speed names
 aren't, so check those. Don't install it
 alongside the standard agent.
@@ -23,8 +23,8 @@ alongside the standard agent.
    - **Pairing Code**: six digits.
    - **Status**: `Listening on port 8751 · 0 Macs connected · N lights, M fans`,
      where N and M roughly match the project.
-   - **Agent Version**: `0.0.8 (build 8) · developer build`.
-   - **Update Status**: within a minute, “Up to date (0.0.8)” — or which
+   - **Agent Version**: `0.0.9 (build 9) · developer build`.
+   - **Update Status**: within a minute, “Up to date (0.0.9)” — or which
      newer version is on GitHub. **Check for Updates** asks again now.
 4. Set **Debug Mode** to **On** and keep the **Lua** output tab open.
 
@@ -33,7 +33,7 @@ alongside the standard agent.
 1. On the Mac: HSL Toolbar → Settings → **Control4** → **+**.
 2. Enter the controller's IP address, port **8751**, and the pairing code.
 3. Click **Pair & Connect**.
-   - Expected: "Connected · agent 0.0.8". **Paired Macs** in Composer shows the
+   - Expected: "Connected · agent 0.0.9". **Paired Macs** in Composer shows the
      Mac's name. **Published by the agent** shows rooms, lights and fans.
 
 ## 3. Try the keypad
@@ -81,6 +81,8 @@ Pick one room, and expect it to get louder, quieter or pause. With something pla
    scripts/c4dev eval 'return DEV.agent.rooms:command(12, "playPause", {})'
    ```
 3. Repeat `playPause` with each kind of source you use: streaming box, music, cable box.
+4. With a menu on the TV, try `right`, `left`, `down`, `up`, then `ok` on something harmless,
+   then `back`. If only `back` does nothing, try `SendToDevice` with `BACK` instead of `CANCEL`.
 
 ## 4. Send back
 

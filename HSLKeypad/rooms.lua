@@ -10,6 +10,7 @@
 --   * Room variable IDs: DriverWorks "List of Room Variables".
 --   * Room commands: not in the DriverWorks docs. Volume steps, mute toggle, PLAY
 --     and PAUSE confirmed on OS 3.3.1; the rest are as other integrations send them.
+--     Navigation (UP … CANCEL) is from the proxy docs, not yet tried.
 --   * Play state: no variable covers every source. Some sources (or the driver
 --     behind them) have PLAYING / PAUSED / STOPPED variables, and the Digital
 --     Media agent reports its queues. For anything else it stays unknown.
@@ -42,6 +43,9 @@ Rooms.COMMANDS = {
   volumeUp = "PULSE_VOL_UP", volumeDown = "PULSE_VOL_DOWN",
   mute = "MUTE_ON", unmute = "MUTE_OFF", toggleMute = "MUTE_TOGGLE",
   off = "ROOM_OFF",
+  -- The remote's navigation keys, which the room passes to whatever is selected.
+  -- Back is CANCEL: Control4's own driver templates all handle that, none BACK.
+  up = "UP", down = "DOWN", left = "LEFT", right = "RIGHT", ok = "ENTER", back = "CANCEL",
 }
 
 local FIELDS = { "on", "volume", "discrete", "muted", "playing", "source" }

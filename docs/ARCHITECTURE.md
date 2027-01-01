@@ -120,7 +120,7 @@ there never takes lights and fans down with it.
 | fan | `ON`, `OFF`, `TOGGLE`, `SET_SPEED {SPEED}` |
 | scene | `ACTIVATE_SCENE` / `DEACTIVATE_SCENE` / `TOGGLE_SCENE {SCENE_ID}` to the AL agent |
 | macro | `EXECUTE_MACRO {id}` to the Macros agent |
-| room | `PLAY`, `PAUSE`, `STOP`, `SKIP_FWD`, `SKIP_REV`, `PULSE_VOL_UP` / `_DOWN`, `SET_VOLUME_LEVEL {LEVEL}`, `MUTE_ON` / `_OFF` / `_TOGGLE`, `ROOM_OFF` to the room |
+| room | `PLAY`, `PAUSE`, `STOP`, `SKIP_FWD`, `SKIP_REV`, `PULSE_VOL_UP` / `_DOWN`, `SET_VOLUME_LEVEL {LEVEL}`, `MUTE_ON` / `_OFF` / `_TOGGLE`, `ROOM_OFF`, `UP`, `DOWN`, `LEFT`, `RIGHT`, `ENTER`, `CANCEL` to the room |
 | watch / listen | `SELECT_VIDEO_DEVICE` / `SELECT_AUDIO_DEVICE {deviceid}` or `ROOM_OFF` to the room |
 
 Results go back as `result` messages; a command never throws past `core.lua`.
@@ -172,7 +172,7 @@ highest non-draft release (pre-releases count; its `.c4z` asset is the download)
 `Core.VERSION`. The result shows in **Update Status**, in `welcome.update`, and as
 a live `update` message to connected Macs. Control4 only auto-installs drivers
 from its own database, so installs are manual (Composer → Add or Update Driver
-or Agent). Versioning: `Core.VERSION` (semantic, e.g. 0.0.8) plus
+or Agent). Versioning: `Core.VERSION` (semantic, e.g. 0.0.9) plus
 `driver.xml` `<version>` (an integer build that must increase every release so
 Composer replaces the installed agent).
 

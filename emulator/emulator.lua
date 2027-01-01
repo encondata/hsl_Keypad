@@ -144,13 +144,13 @@ function C4:GetDriverConfigInfo(tag)
 end
 
 -- C4:url() with a canned GitHub releases reply. HSL_EMU_LATEST sets the newest
--- published version (default 0.0.9); "offline" simulates a network error.
+-- published version (default 9.9.9); "offline" simulates a network error.
 function C4:url()
   local transfer = {}
   function transfer:OnDone(fn) self.done = fn; return self end
   function transfer:SetOptions() return self end
   function transfer:Get(url, headers)
-    local latest = os.getenv("HSL_EMU_LATEST") or "0.0.9"
+    local latest = os.getenv("HSL_EMU_LATEST") or "9.9.9"
     C4:SetTimer(50, function()
       if latest == "offline" then
         self.done(self, {}, 6, "Couldn't resolve host name")

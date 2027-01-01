@@ -122,6 +122,10 @@ tried on X4 yet.
   "not muted" means nothing there.
 - **`PLAYPAUSE` sent to the source did nothing** (a `media_player.c4i` source), while
   `PAUSE` and `PLAY` sent to the room worked. For one key, alternate those.
+- **Navigation:** the docs say a room passes any keypress on to its selected device, even
+  one it doesn't know. `UP`, `DOWN`, `LEFT`, `RIGHT` and `ENTER` are the documented names.
+  For back, the docs list both `BACK` and `CANCEL`; Control4's driver templates handle
+  only `CANCEL`, so that's what the agent sends. Not yet tried on a controller.
 - **Commands** to the room: `PLAY`, `PAUSE`, `STOP`, `SKIP_FWD`, `SKIP_REV`,
   `PULSE_VOL_UP`, `PULSE_VOL_DOWN`, `SET_VOLUME_LEVEL {LEVEL}`, `MUTE_ON`, `MUTE_OFF`,
   `MUTE_TOGGLE`. The DriverWorks docs don't list them as room commands; they're what

@@ -25,7 +25,7 @@ local json = require("json")
 local Core = {}
 Core.__index = Core
 
-Core.VERSION = "0.0.8"
+Core.VERSION = "0.0.9"
 Core.MAX_LINE = 64 * 1024
 Core.MAX_BAD_CODES = 5      -- wrong pairing codes before a lockout
 Core.LOCKOUT_SECONDS = 60
@@ -35,7 +35,7 @@ local KINDS = { light = true, fan = true, scene = true, macro = true, watch = tr
 
 --- What this agent can do beyond the first protocol, so the app doesn't have to
 --- compare versions: "room" = room transport and volume.
-Core.FEATURES = { "room" }
+Core.FEATURES = { "room", "navigate" }
 
 local function hex(random, n)
   local out = {}

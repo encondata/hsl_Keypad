@@ -85,7 +85,8 @@ local msgs = h.messages(2)
 local welcome, catalog = msgs[1], msgs[2]
 check(welcome.type == "welcome" and welcome.controllerId == core.controllerId and welcome.project == "Smith Residence", "welcome")
 check(welcome.agentVersion == Core.VERSION and welcome.os == "3.4.3" and welcome.netmask == "255.255.255.0", "welcome carries version, OS, network")
-check(type(welcome.features) == "table" and welcome.features[1] == "room", "welcome says rooms can be controlled")
+check(type(welcome.features) == "table" and welcome.features[1] == "room" and welcome.features[2] == "navigate",
+  "welcome says rooms can be controlled, and navigated")
 check(type(welcome.token) == "string" and #welcome.token == 40, "token issued")
 check(catalog.type == "catalog" and catalog.lights[1].name == "Cans" and #catalog.macros == 0, "catalog sent after welcome")
 check(h.stored.tokens[welcome.token].device == "Jon's MacBook Pro", "token persisted with device name")

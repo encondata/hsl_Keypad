@@ -13,7 +13,7 @@ buttons. The app can be connected to **several controllers at once**.
 Status: **draft for review.** Items marked *(SDK)* must be confirmed against the
 DriverWorks SDK before we rely on them.
 
-## Implementation status (agent 0.0.8)
+## Implementation status (agent 0.0.9)
 
 Source in `HSLKeypad/` (`driver.xml`; `driver.lua` = Control4 layer;
 `project.lua` = room/scene/macro/source discovery; `core.lua` = this protocol;
@@ -31,6 +31,8 @@ the emulator (`scripts/run-emulator.sh`) against the app's C4Hub.
   **Log Project Info** prints every attempt and reply.
 - **On X4 (0.0.3):** 31 rooms, 46 lights, 4 fans, 14 macros listed; 0 scenes and
   0 Watch/Listen sources; running a macro (`EXECUTE_MACRO`) didn't work.
+- **New in 0.0.9, not yet run on a controller:** room navigation (`up` … `back`) and
+  `navigate` in `features`.
 - **New in 0.0.8:** kind `room` (playback and volume) and `features` in `welcome`.
   Volume steps, mute toggle, play and pause confirmed on OS 3.3.1; not yet run on X4.
   Also: held dimming stops if the Mac drops off or after 20 s, **Unpair All Macs** makes
@@ -114,8 +116,9 @@ reached on the LAN, over the VPN, or after an IP change.
 ```
 
 `welcome` also carries `"os"`, `"features"` — what the agent can do beyond the
-first protocol, currently `["room"]` (room transport and volume; absent from older
-agents, which answer room commands with "Malformed command.") — and `"update":{"version":"0.0.4","url":"https://github.com/…/releases/tag/v0.0.4"}`
+first protocol, currently `["room","navigate"]` (`room`: transport and volume, since
+0.0.8; `navigate`: arrows, OK and back, since 0.0.9; older agents answer room commands
+with "Malformed command.") — and `"update":{"version":"0.0.4","url":"https://github.com/…/releases/tag/v0.0.4"}`
 when the agent knows of a newer release; when it finds one later it sends
 `{"type":"update","version":…,"url":…}` to every connected Mac.
 
@@ -218,6 +221,7 @@ left out rather than guessed:
 | room  | `volumeUp` `volumeDown` | —                   | one step |
 | room  | `mute` `unmute` `toggleMute` | —              | |
 | room  | `off`         | —                             | |
+| room  | `up` `down` `left` `right` `ok` `back` | —    | the remote's navigation keys, one press. Only if `features` has `navigate` |
 
 ## App side: controllers, sites, pages
 

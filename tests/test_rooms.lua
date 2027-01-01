@@ -123,7 +123,8 @@ check(Project.queueState(nil, 12) == nil and Project.queueState("", 12) == nil, 
 -- Commands ---------------------------------------------------------------------------------
 h = setup({ [1000] = tostring(APPLE_TV) })
 for action, command in pairs({ play = "PLAY", pause = "PAUSE", stop = "STOP", next = "SKIP_FWD", previous = "SKIP_REV", volumeUp = "PULSE_VOL_UP",
-    volumeDown = "PULSE_VOL_DOWN", mute = "MUTE_ON", unmute = "MUTE_OFF", toggleMute = "MUTE_TOGGLE", off = "ROOM_OFF" }) do
+    volumeDown = "PULSE_VOL_DOWN", mute = "MUTE_ON", unmute = "MUTE_OFF", toggleMute = "MUTE_TOGGLE", off = "ROOM_OFF",
+    up = "UP", down = "DOWN", left = "LEFT", right = "RIGHT", ok = "ENTER", back = "CANCEL" }) do
   check(h.run(action) == "12 " .. command, action .. " → " .. command)
 end
 check(h.run("volume", 35) == "12 SET_VOLUME_LEVEL 35", "set volume")

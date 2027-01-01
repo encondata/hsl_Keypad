@@ -14,10 +14,11 @@ publishes what can be assigned, runs commands, and reports state live.
 - Local network only (or over a VPN to it). Each Mac pairs once with a
   6-digit code; five wrong codes lock pairing for a minute.
 
-> **Status: 0.0.8 developer build (alpha).** On a Control4 X4: pairing, lights, fans,
+> **Status: 0.0.9 developer build (alpha).** On a Control4 X4: pairing, lights, fans,
 > rooms, macros (listed and run), Advanced Lighting scenes and each room's Watch / Listen
-> sources are found. On OS 3.3.1 (legacy package): pairing, rooms and sources. New in
-> 0.0.8: playback and volume in a room, not yet run on X4 — see [TESTING.md](TESTING.md).
+> sources are found. On OS 3.3.1 (legacy package): pairing, rooms and sources. Playback
+> and volume in a room work on OS 3.3.1, not yet run on X4. New in 0.0.9: arrows, OK and
+> back, not yet run on a controller — see [TESTING.md](TESTING.md).
 
 ## Install
 
@@ -45,7 +46,7 @@ publishes what can be assigned, runs commands, and reports state live.
   Scenes, macros and fan speed names rely on requests confirmed on X4 only. If any are
   missing, **Log Project Info** shows why.
 
-## What 0.0.8 does
+## What 0.0.9 does
 
 | | |
 |---|---|
@@ -54,7 +55,7 @@ publishes what can be assigned, runs commands, and reports state live.
 | Advanced Lighting scenes | toggle or activate, live active state |
 | Macros | run |
 | Watch / Listen | select a room's source, toggle (selected → room off), room off, live state |
-| Rooms | play, pause, play/pause, stop, skip, volume, mute, off; live volume, mute and (where the source says) play state. Used by the Mac app's room controls and media keys. Volume steps, mute, play and pause confirmed on OS 3.3.1 |
+| Rooms | play, pause, play/pause, stop, skip, volume, mute, off; arrows, OK and back; live volume, mute and (where the source says) play state. Used by the Mac app's room controls and media keys. Volume steps, mute, play and pause confirmed on OS 3.3.1 |
 | Project changes | devices added, removed, renamed or moved are republished automatically; scene and macro edits within about a minute |
 | Updates | checks GitHub daily (and on demand) for a newer release; shown in Composer and in the Mac app with a download link |
 | Composer | properties: Agent Version, Update Status, Automatic Update Check, Site Name, Port, Pairing Code, Paired Macs, Status, Debug Mode · actions: New Pairing Code, Unpair All Macs, Refresh Devices, Check for Updates, Log Project Info |
